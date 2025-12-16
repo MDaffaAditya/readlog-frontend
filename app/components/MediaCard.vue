@@ -4,31 +4,44 @@ import type { MediaItem } from '@/types/media'
 const props = defineProps<{
   item: MediaItem
 }>()
+
+const detailLink = computed(() => {
+  return `/${props.item.media_type}s/${props.item.id}`
+})
 </script>
 
 <template>
-  <div class="cursor-pointer group">
+  <NuxtLink :to="detailLink" class="group block cursor-pointer">
 
-    <!-- COVER IMAGE -->
-    <div class="relative overflow-hidden rounded-md aspect-[2/3]">
-      <!-- Menggunakan NuxtImg untuk optimasi gambar otomatis -->
+    <!-- COVER -->
+    <div class="relative overflow-hidden rounded-md bg-gray-800 aspect-[2/3]">
+
       <NuxtImg
-        :src="props.item.cover_image || 'https://placehold.co/400x600'"
+        :src="props.item.cover_image || '/placeholder-cover.png'"
         :alt="props.item.title"
-        class="w-full h-full object-cover transition duration-300 group-hover:opacity-60"
+        format="webp"
+        quality="80"
         loading="lazy"
-        width="400"
-        height="600"
+        sizes="(max-width: 640px) 50vw,
+               (max-width: 1024px) 25vw,
+               200px"
+        class="
+          w-full
+          h-full
+          object-cover
+          transition
+          duration-300
+          group-hover:scale-105
+          group-hover:opacity-80
+        "
       />
 
-      <!-- RATING BADGE -->
+      <!-- RATING -->
       <div
         v-if="props.item.average_rating"
-        class="absolute bottom-2 left-2 bg-black bg-opacity-70 text-xs text-green-400 px-2 py-1 rounded flex items-center gap-1"
+        class="absolute bottom-2 left-2 bg-black/70 text-xs text-green-400 px-2 py-1 rounded"
       >
-        <!-- Star Icon dari Iconify -->
-        <Icon name="ph:star-fill" class="w-3 h-3" />
-        {{ Number(props.item.average_rating).toFixed(1) }}
+        ⭐ {{ Number(props.item.average_rating).toFixed(1) }}
       </div>
     </div>
 
@@ -39,5 +52,5 @@ const props = defineProps<{
       {{ props.item.title }}
     </h3>
 
-  </div>
+  </NuxtLink>
 </template>

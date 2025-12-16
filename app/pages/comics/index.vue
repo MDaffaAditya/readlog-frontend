@@ -50,7 +50,7 @@ const activeFiltersCount = computed(() => {
   return count
 })
 
-// Reset semua Filters
+// Reset semua Filter
 const resetFilters = () => {
   searchQuery.value = ''
   selectedGenre.value = 'All Genres'
@@ -101,12 +101,10 @@ const filteredComics = computed(() => {
 
   // 5. Sort
   if (sortBy.value === 'popular') {
-    // Popular: kombinasi rating dan jumlah reviews (kalau ada)
-    // Atau bisa pakai view_count jika API mengirim field tersebut
     filteredList.sort((a, b) => {
-      const scoreA = (a.average_rating || 0) * (a.total_reviews || 1)
-      const scoreB = (b.average_rating || 0) * (b.total_reviews || 1)
-      return scoreB - scoreA
+        const scoreA = (a.average_rating || 0) * a.reviews_count
+        const scoreB = (b.average_rating || 0) * b.reviews_count
+        return scoreB - scoreA
     })
   } else if (sortBy.value === 'rating') {
     // Highest rated: sort by rating descending

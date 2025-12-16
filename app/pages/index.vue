@@ -2,15 +2,17 @@
 import MediaCard from '@/components/MediaCard.vue'
 import { useApi } from '@/composables/useApi'
 
-const { comicsState, novelsState, statsState } = useApi()
+definePageMeta({
+  layout: 'default'
+})
 
-const sortBy = ref('popular')
+const { comicsState, novelsState, statsState } = useApi()
 
 const popularComics = computed(() => {
   const list = comicsState.data.value || []
   return [...list].sort((a, b) => {
-    const scoreA = (a.average_rating || 0) * (a.total_reviews || 1)
-    const scoreB = (b.average_rating || 0) * (b.total_reviews || 1)
+    const scoreA = (a.average_rating || 0) * a.total_reviews
+    const scoreB = (b.average_rating || 0) * b.total_reviews
     return scoreB - scoreA
   })
 })
@@ -18,8 +20,8 @@ const popularComics = computed(() => {
 const popularNovels = computed(() => {
   const list = novelsState.data.value || []
   return [...list].sort((a, b) => {
-    const scoreA = (a.average_rating || 0) * (a.total_reviews || 1)
-    const scoreB = (b.average_rating || 0) * (b.total_reviews || 1)
+    const scoreA = (a.average_rating || 0) * a.total_reviews
+    const scoreB = (b.average_rating || 0) * b.total_reviews
     return scoreB - scoreA
   })
 })

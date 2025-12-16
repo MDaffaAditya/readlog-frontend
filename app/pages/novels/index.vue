@@ -14,6 +14,15 @@ const selectedGenre = ref('All Genres')
 const selectedStatus = ref('All Status')
 const selectedYear = ref('All Years')
 
+const route = useRoute()
+
+watchEffect(() => {
+  if (route.query.search) {
+    searchQuery.value = String(route.query.search)
+  }
+})
+
+
 // Options untuk Select
 const genreOptions = computed(() => {
   if (!novelsState.data.value) return ['All Genres']
@@ -104,8 +113,8 @@ const filteredComics = computed(() => {
     // Popular: kombinasi rating dan jumlah reviews (jika ada)
     // Atau bisa pakai view_count jika API mengirim field tersebut
     filteredList.sort((a, b) => {
-      const scoreA = (a.average_rating || 0) * (a.total_reviews || 1)
-      const scoreB = (b.average_rating || 0) * (b.total_reviews || 1)
+      const scoreA = (a.average_rating || 0) * a.reviews 
+      const scoreB = (b.average_rating || 0) * b.reviews
       return scoreB - scoreA
     })
   } else if (sortBy.value === 'rating') {
@@ -131,7 +140,7 @@ const filteredComics = computed(() => {
     <header class="bg-gradient-to-b from-slate-800 to-slate-900 border-b border-slate-700">
       <div class="max-w-7xl mx-auto px-6 py-8">
         <h1 class="text-3xl font-bold text-white mb-2">Novels</h1>
-        <p class="text-slate-400">Browse and discover comics from our collection</p>
+        <p class="text-slate-400">Browse and discover novels from our collection</p>
       </div>
     </header>
 

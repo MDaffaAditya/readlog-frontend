@@ -10,4 +10,5 @@ export interface MediaItem {
   status: string
   genres?: Array<string | { name: string }> // Bisa array string atau array object
   release_year?: number
+  media_type: string
 }

@@ -5,34 +5,77 @@ export const useApi = () => {
   const config = useRuntimeConfig()
   const apiBase = config.public.apiBase
 
-  // Untuk page index - shared data dengan caching
+  const normalizeCover = (cover: string | null) => {
+    if (!cover) return null
+    return cover.startsWith('http')
+      ? cover
+      : `${apiBase}${cover}`
+  }
+
+  // COMICS
+  // 📚 Comic List
   const comicsState = useFetch(`${apiBase}/comics/`, {
     key: 'comics-list',
-    transform: (data: any) => {
-      return (Array.isArray(data) ? data : []).map(item => ({
+    credentials: 'include',
+    transform: (data: any[]) =>
+      (Array.isArray(data) ? data : []).map(item => ({
         ...item,
-        cover: item.cover_image ? `${apiBase}${item.cover_image}` : null
+        cover: normalizeCover(item.cover_image)
       }))
-    }
   })
 
+  // 📘 Comic Detail
+  const useComicDetail = (id: string | number) => {
+    return useFetch(`${apiBase}/comics/${id}/`, {
+      key: `comic-${id}`,
+      credentials: 'include',
+      transform: (data: any) => ({
+        ...data,
+        cover: normalizeCover(data.cover_image)
+      })
+    })
+  }
+
+  // NOVELS
+  // 📚 Novel List
   const novelsState = useFetch(`${apiBase}/novels/`, {
     key: 'novels-list',
-    transform: (data: any) => {
-      return (Array.isArray(data) ? data : []).map(item => ({
+    credentials: 'include',
+    transform: (data: any[]) =>
+      (Array.isArray(data) ? data : []).map(item => ({
         ...item,
-        cover: item.cover_image ? `${apiBase}${item.cover_image}` : null
+        cover: normalizeCover(item.cover_image)
       }))
-    }
   })
 
-  const statsState = useFetch<StatsResponse>(`${apiBase}/stats/`)
+  // 📕 Novel Detail
+  const useNovelDetail = (id: string | number) => {
+    return useFetch(`${apiBase}/novels/${id}/`, {
+      key: `novel-${id}`,
+      credentials: 'include',
+      transform: (data: any) => ({
+        ...data,
+        cover: normalizeCover(data.cover_image)
+      })
+    })
+  }
+  
+  // STATS
+  const statsState = useFetch<StatsResponse>(`${apiBase}/stats/`, {
+    key: 'stats',
+    credentials: 'include'
+  })
 
-
-  return { 
-    // Return state objects untuk page index
+  return {
+    // list
     comicsState,
     novelsState,
+
+    // detail
+    useComicDetail,
+    useNovelDetail,
+
+    // stats
     statsState
   }
 }
