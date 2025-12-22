@@ -101,7 +101,12 @@ watch(() => route.path, () => {
           <!-- Auth -->
           <ClientOnly>
             <div v-if="isAuthenticated" class="hidden md:flex items-center gap-3">
-              <span class="text-sm text-slate-300">{{ user?.username }}</span>
+              <NuxtLink 
+                :to="`/profile/${user?.username}`"
+                class="text-sm text-slate-300 hover:text-white transition-colors"
+              >
+                {{ user?.username }}
+              </NuxtLink>
               <button
                 @click="handleLogout"
                 class="px-4 py-2 text-sm font-medium text-slate-300 hover:text-white transition-colors"
@@ -187,7 +192,13 @@ watch(() => route.path, () => {
           <ClientOnly>
             <div class="px-2 pt-2">
               <div v-if="isAuthenticated" class="space-y-2">
-                <div class="text-sm text-slate-300 px-2">{{ user?.username }}</div>
+                <!-- ✅ Tambahkan NuxtLink ke profile (Mobile) -->
+                <NuxtLink
+                  :to="`/profile/${user?.username}`"
+                  class="block text-sm text-slate-300 hover:text-white px-2 py-1 transition-colors"
+                >
+                  {{ user?.username }}
+                </NuxtLink>
                 <button
                   @click="handleLogout"
                   class="w-full px-4 py-2 text-sm font-medium text-center text-slate-300 bg-slate-800 hover:bg-slate-700 rounded transition-colors"

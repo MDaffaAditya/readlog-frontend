@@ -6,26 +6,37 @@ definePageMeta({
   layout: 'default'
 })
 
+const HOME_LIMIT = 12
+
 const { comicsState, novelsState, statsState } = useApi()
+
+await comicsState
+await novelsState
+await statsState
 
 const popularComics = computed(() => {
   const list = comicsState.data.value || []
-  return [...list].sort((a, b) => {
-    const scoreA = (a.average_rating || 0) * a.total_reviews
-    const scoreB = (b.average_rating || 0) * b.total_reviews
-    return scoreB - scoreA
-  })
+  
+  return [...list]
+    .sort((a, b) => {
+      const scoreA = (a.average_rating || 0) * a.reviews_count
+      const scoreB = (b.average_rating || 0) * b.reviews_count
+      return scoreB - scoreA
+    })
+    .slice(0, HOME_LIMIT)
 })
 
 const popularNovels = computed(() => {
   const list = novelsState.data.value || []
-  return [...list].sort((a, b) => {
-    const scoreA = (a.average_rating || 0) * a.total_reviews
-    const scoreB = (b.average_rating || 0) * b.total_reviews
-    return scoreB - scoreA
-  })
+  
+  return [...list]
+    .sort((a, b) => {
+      const scoreA = (a.average_rating || 0) * a.reviews_count
+      const scoreB = (b.average_rating || 0) * b.reviews_count
+      return scoreB - scoreA
+    })
+    .slice(0, HOME_LIMIT)
 })
-
 </script>
 
 <template>
@@ -47,7 +58,6 @@ const popularNovels = computed(() => {
             <div class="text-2xl font-bold text-white">
               {{ statsState.pending.value ? '...' : statsState.data.value?.total_comics }}
             </div>
-
             <div class="text-slate-400">Comics</div>
           </div>
           <div>
@@ -90,9 +100,12 @@ const popularNovels = computed(() => {
         <div v-if="comicsState.pending.value" class="text-slate-400">
           Loading comics...
         </div>
+        <div v-else-if="popularComics.length === 0" class="text-slate-400">
+          No comics found
+        </div>
         <div v-else class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
           <MediaCard
-            v-for="comic in popularComics.slice(0, 12)"
+            v-for="comic in popularComics"
             :key="comic.id"
             :item="comic"
           />
@@ -120,9 +133,12 @@ const popularNovels = computed(() => {
         <div v-if="novelsState.pending.value" class="text-slate-400">
           Loading novels...
         </div>
+        <div v-else-if="popularNovels.length === 0" class="text-slate-400">
+          No novels found
+        </div>
         <div v-else class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
           <MediaCard
-            v-for="novel in popularNovels.slice(0, 12)"
+            v-for="novel in popularNovels"
             :key="novel.id"
             :item="novel"
           />

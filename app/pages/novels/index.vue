@@ -1,136 +1,22 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
 import MediaCard from '@/components/MediaCard.vue'
-import { useApi } from '@/composables/useApi'
+import { useNovelsFilter } from '@/composables/useNovelsFilter'
 
-// API State
-const { novelsState } = useApi()
-
-// Filter & Sort State
-const searchQuery = ref('')
-const sortBy = ref('popular')
-const showFilters = ref(false)
-const selectedGenre = ref('All Genres')
-const selectedStatus = ref('All Status')
-const selectedYear = ref('All Years')
-
-const route = useRoute()
-
-watchEffect(() => {
-  if (route.query.search) {
-    searchQuery.value = String(route.query.search)
-  }
-})
-
-
-// Options untuk Select
-const genreOptions = computed(() => {
-  if (!novelsState.data.value) return ['All Genres']
-  const allGenres: string[] = []
-  novelsState.data.value.forEach(novel => {
-    if (novel.genres) {
-      novel.genres.forEach((genre: any) => {
-        const name = typeof genre === 'string' ? genre : genre.name
-        if (name && !allGenres.includes(name)) allGenres.push(name)
-      })
-    }
-  })
-  return ['All Genres', ...allGenres.sort()]
-})
-
-const statusOptions = ['All Status', 'Ongoing', 'Completed']
-
-const yearOptions = computed(() => {
-  if (!novelsState.data.value) return ['All Years']
-  const allYears: number[] = []
-  novelsState.data.value.forEach(novel => {
-    if (novel.release_year && !allYears.includes(novel.release_year)) allYears.push(novel.release_year)
-  })
-  return ['All Years', ...allYears.sort((a, b) => b - a)]
-})
-
-
-// Menghitung jumlah filter aktif
-const activeFiltersCount = computed(() => {
-  let count = 0
-  if (selectedGenre.value !== 'All Genres') count++
-  if (selectedStatus.value !== 'All Status') count++
-  if (selectedYear.value !== 'All Years') count++
-  return count
-})
-
-// Reset semua Filters
-const resetFilters = () => {
-  searchQuery.value = ''
-  selectedGenre.value = 'All Genres'
-  selectedStatus.value = 'All Status'
-  selectedYear.value = 'All Years'
-  sortBy.value = 'popular'
-}
-
-// Computed: Filtered Comics
-const filteredComics = computed(() => {
-  if (!novelsState.data.value) return []
-
-  let filteredList = [...novelsState.data.value]
-
-  // 1. Filter by search query
-  if (searchQuery.value) {
-    const queryLower = searchQuery.value.toLowerCase()
-    filteredList = filteredList.filter(comic =>
-      comic.title.toLowerCase().includes(queryLower)
-    )
-  }
-
-  // 2. Filter by genre
-  if (selectedGenre.value !== 'All Genres') {
-    const genreFilter = selectedGenre.value.toLowerCase()
-    filteredList = filteredList.filter(comic => {
-      if (!comic.genres) return false
-      const comicGenres = comic.genres.map((g: any) => (typeof g === 'string' ? g : g.name).toLowerCase())
-      return comicGenres.includes(genreFilter)
-    })
-  }
-
-  // 3. Filter by status
-  if (selectedStatus.value !== 'All Status') {
-    const statusFilter = selectedStatus.value.toLowerCase()
-    filteredList = filteredList.filter(comic =>
-      comic.status?.toLowerCase() === statusFilter
-    )
-  }
-
-  // 4. Filter by year
-  if (selectedYear.value !== 'All Years') {
-    const yearFilter = parseInt(selectedYear.value)
-    filteredList = filteredList.filter(comic =>
-      comic.release_year === yearFilter
-    )
-  }
-
-  // 5. Sort
-  if (sortBy.value === 'popular') {
-    // Popular: kombinasi rating dan jumlah reviews (jika ada)
-    // Atau bisa pakai view_count jika API mengirim field tersebut
-    filteredList.sort((a, b) => {
-      const scoreA = (a.average_rating || 0) * a.reviews 
-      const scoreB = (b.average_rating || 0) * b.reviews
-      return scoreB - scoreA
-    })
-  } else if (sortBy.value === 'rating') {
-    // Highest rated: sort by rating descending
-    filteredList.sort((a, b) => {
-      const ratingA = a.average_rating || 0
-      const ratingB = b.average_rating || 0
-      return ratingB - ratingA
-    })
-  } else if (sortBy.value === 'title') {
-    // Title A-Z: alphabetical ascending
-    filteredList.sort((a, b) => a.title.localeCompare(b.title))
-  }
-
-  return filteredList
-})
+const {
+  novelsState,
+  searchQuery,
+  sortBy,
+  showFilters,
+  selectedGenre,
+  selectedStatus,
+  selectedYear,
+  genreOptions,
+  statusOptions,
+  yearOptions,
+  activeFiltersCount,
+  resetFilters,
+  filteredNovels
+} = useNovelsFilter()
 </script>
 
 <template>
@@ -249,13 +135,13 @@ const filteredComics = computed(() => {
       </div>
     </div>
 
-    <!-- Comics List -->
+    <!-- Novels List -->
     <main class="max-w-7xl mx-auto px-6 py-8">
       <!-- Active Filters Display -->
       <div class="mb-6 flex flex-wrap items-center gap-2">
         <span class="text-slate-400 text-sm flex items-center gap-2">
           <Icon name="heroicons:book-open" class="w-4 h-4" />
-          {{ filteredComics.length }} novels found
+          {{ filteredNovels.length }} novels found
         </span>
         
         <!-- Sorting indicator -->
@@ -293,8 +179,8 @@ const filteredComics = computed(() => {
       </div>
 
       <!-- Grid -->
-      <div v-else-if="filteredComics.length > 0" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
-        <MediaCard v-for="comic in filteredComics" :key="comic.id" :item="comic" />
+      <div v-else-if="filteredNovels.length > 0" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+        <MediaCard v-for="comic in filteredNovels" :key="comic.id" :item="comic" />
       </div>
 
       <!-- Empty State -->

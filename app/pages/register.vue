@@ -42,7 +42,7 @@ const handleRegister = async () => {
     await register(username.value, email.value, password.value)
     success.value = true
     
-    // Redirect to login after 2 seconds
+    // Pindahin ke login dalam 2 detik
     setTimeout(() => {
       router.push('/login')
     }, 2000)

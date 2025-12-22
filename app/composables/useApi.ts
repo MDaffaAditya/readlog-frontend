@@ -13,18 +13,19 @@ export const useApi = () => {
   }
 
   // COMICS
-  // 📚 Comic List
   const comicsState = useFetch(`${apiBase}/comics/`, {
     key: 'comics-list',
     credentials: 'include',
-    transform: (data: any[]) =>
-      (Array.isArray(data) ? data : []).map(item => ({
+    transform: (data: any) => {
+      // ✅ Handle pagination response
+      const list = data?.results || data || []
+      return (Array.isArray(list) ? list : []).map(item => ({
         ...item,
         cover: normalizeCover(item.cover_image)
       }))
+    }
   })
 
-  // 📘 Comic Detail
   const useComicDetail = (id: string | number) => {
     return useFetch(`${apiBase}/comics/${id}/`, {
       key: `comic-${id}`,
@@ -37,18 +38,19 @@ export const useApi = () => {
   }
 
   // NOVELS
-  // 📚 Novel List
   const novelsState = useFetch(`${apiBase}/novels/`, {
     key: 'novels-list',
     credentials: 'include',
-    transform: (data: any[]) =>
-      (Array.isArray(data) ? data : []).map(item => ({
+    transform: (data: any) => {
+      // ✅ Handle pagination response
+      const list = data?.results || data || []
+      return (Array.isArray(list) ? list : []).map(item => ({
         ...item,
         cover: normalizeCover(item.cover_image)
       }))
+    }
   })
 
-  // 📕 Novel Detail
   const useNovelDetail = (id: string | number) => {
     return useFetch(`${apiBase}/novels/${id}/`, {
       key: `novel-${id}`,
@@ -67,15 +69,10 @@ export const useApi = () => {
   })
 
   return {
-    // list
     comicsState,
     novelsState,
-
-    // detail
     useComicDetail,
     useNovelDetail,
-
-    // stats
     statsState
   }
 }

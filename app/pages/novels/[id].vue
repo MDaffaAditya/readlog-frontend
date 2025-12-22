@@ -20,15 +20,11 @@ const reviewForm = ref({ content: '', rating: 5 })
 const editingReview = ref<number | null>(null)
 const isSubmitting = ref(false)
 
+const { open } = usePopup()
 // DATA
 const { data: novel, pending, error, refresh } = useNovelDetail(novelId)
 
 // WATCHERS
-watch(() => novel.value?.cover, () => {
-  imageLoaded.value = false
-  imageKey.value++
-})
-
 watch(
   () => novel.value?.id,
   id => {
@@ -46,24 +42,24 @@ const reviews = computed(() => {
 const reviewsCount = computed(() => reviews.value.length)
 
 // ACTIONS
-const addToLibrary = () => {
-  if (!isAuthenticated.value) return navigateTo('/login')
-  alert('Add to library feature coming soon!')
-}
+// const addToLibrary = () => {
+//   if (!isAuthenticated.value) return navigateTo('/login')
+//   alert('Add to library feature coming soon!')
+// }
 
 const shareNovel = () => novel.value && share(novel.value.title)
 
 const submitReview = async () => {
   if (!reviewForm.value.content.trim())
-    return alert('Please write your review')
+    return open('Please write your review')
 
   if (reviewForm.value.rating < 1 || reviewForm.value.rating > 10)
-    return alert('Rating must be between 1-10')
+    return open('Rating must be between 1-10')
 
   isSubmitting.value = true
 
   try {
-    if (editingReview.value) {
+    if (editingReview.value !== null) {
       await updateReview(
         editingReview.value,
         {
@@ -73,20 +69,20 @@ const submitReview = async () => {
         undefined,
         Number(novelId)
       )
-
+      await refresh()
       cancelEdit()
-      alert('Review updated!')
+      open('Review updated!')
     } else {
       await createReview({
         novel: Number(novelId),
         ...reviewForm.value
       })
-
+      await refresh()
       reviewForm.value = { content: '', rating: 5 }
-      alert('Review posted!')
+      open('Review posted!')
     }
   } catch {
-    alert('Failed to submit review. Please try again.')
+    open('Failed to submit review. Please try again.')
   } finally {
     isSubmitting.value = false
   }
@@ -106,17 +102,23 @@ const cancelEdit = () => {
   editingReview.value = null
 }
 
-const removeReview = async (id: number) => {
-  if (!confirm('Are you sure?')) return
+const removeReview = (id: number) => {
+  open(
+    'Are you sure you want to delete this review?',
+    'confirm',
+    async () => {
+      const success = await deleteReview(id, undefined, Number(novelId))
 
-  const success = await deleteReview(id, undefined, Number(novelId))
-
-  if (success) {
-    alert('Review deleted')
-  } else {
-    alert('Failed to delete review')
-  }
+      if (success) {
+        await refresh()
+        open('Review deleted', 'success')
+      } else {
+        open('Failed to delete review', 'error')
+      }
+    }
+  )
 }
+
 
 const isOwner = (reviewUser: string) =>
   user.value?.username === reviewUser
@@ -150,12 +152,12 @@ const isOwner = (reviewUser: string) =>
           <img v-else src="https://placehold.co/400x600?text=No+Cover" :alt="novel.title" class="w-full rounded-xl shadow-2xl ring-2 ring-slate-700/50"/>
         </div>
         <div class="space-y-3">
-          <button @click="addToLibrary" class="w-full py-3 bg-green-500 hover:bg-green-600 text-white rounded-lg flex items-center justify-center gap-2 shadow-lg transition-colors duration-200">
+          <!-- <button @click="addToLibrary" class="w-full py-3 bg-green-500 hover:bg-green-600 text-white rounded-lg flex items-center justify-center gap-2 shadow-lg transition-colors duration-200">
             <Icon name="heroicons:plus" class="w-5 h-5"/>Add to Library
           </button>
           <button class="w-full py-3 bg-slate-800 hover:bg-slate-700 text-white rounded-lg flex items-center justify-center gap-2 shadow-lg transition-colors duration-200">
             <Icon name="heroicons:heart" class="w-5 h-5"/>Add to Favorites
-          </button>
+          </button> -->
           <button @click="shareNovel" class="w-full py-3 bg-slate-800 hover:bg-slate-700 text-white rounded-lg flex items-center justify-center gap-2 shadow-lg transition-colors duration-200">
             <Icon name="heroicons:share" class="w-5 h-5"/>Share
           </button>
@@ -219,7 +221,7 @@ const isOwner = (reviewUser: string) =>
         <div>
           <h3 class="text-xs font-bold uppercase text-slate-400 mb-4 tracking-wider">Genres</h3>
           <div class="flex flex-wrap gap-2">
-            <NuxtLink v-for="genre in novel.genres" :key="genre.id" :to="`/novels?genre=${genre.name}`" 
+            <NuxtLink v-for="genre in novel.genres" :key="genre.id" :to="`/novels`" 
               class="px-4 py-2 bg-slate-800/80 hover:bg-green-500/20 hover:text-green-400 text-slate-300 rounded-lg text-sm border border-slate-700/50 transition-colors duration-200 shadow-md">
               {{ genre.name }}
             </NuxtLink>
@@ -258,7 +260,7 @@ const isOwner = (reviewUser: string) =>
         <label class="block text-sm text-slate-300 mb-2 font-medium">Review</label>
         <textarea v-model="reviewForm.content" rows="4" placeholder="Share your thoughts about this novel..." 
           class="w-full px-4 py-3 bg-slate-900/50 border border-slate-700/50 rounded-lg text-white mb-4 focus:border-green-500/50 focus:ring-2 focus:ring-green-500/20 outline-none transition-colors duration-200"></textarea>
-        <button @click="submitReview" :disabled="isSubmitting || reviewForm.content.length < 10" 
+        <button @click="submitReview" :disabled="isSubmitting || reviewForm.content.length < 1" 
           class="px-6 py-2 bg-green-500 hover:bg-green-600 disabled:bg-slate-700 disabled:cursor-not-allowed text-white rounded-lg shadow-lg transition-colors duration-200">
           {{ editingReview ? 'Update Review' : 'Post Review' }}
         </button>
@@ -277,7 +279,12 @@ const isOwner = (reviewUser: string) =>
             <div>
               <h4 class="text-white font-semibold flex items-center gap-2">
                 <Icon name="heroicons:user-circle" class="w-5 h-5 text-slate-400"/>
-                {{ review.user }} 
+                <NuxtLink 
+                  :to="`/profile/${review.user}`"
+                  class="hover:text-green-400 transition-colors"
+                >
+                  {{ review.user }}
+                </NuxtLink>
                 <span v-if="isOwner(review.user)" class="text-green-400 text-xs bg-green-400/10 px-2 py-0.5 rounded-full">You</span>
               </h4>
               <p class="text-slate-400 text-sm">{{ new Date(review.created_at).toLocaleDateString() }}</p>
@@ -306,7 +313,7 @@ const isOwner = (reviewUser: string) =>
   </div>
 
   <!-- Scroll Top -->
-  <button v-if="showScrollTop" @click="scrollToTop" class="fixed bottom-8 right-8 p-4 bg-green-500 hover:bg-green-600 text-white rounded-full shadow-2xl transition-colors duration-200">
+  <button v-if="showScrollTop" @click="scrollToTop" class="fixed bottom-8 right-8 p-2 bg-green-500 hover:bg-green-600 text-white rounded-full shadow-2xl transition-colors duration-200">
     <Icon name="heroicons:arrow-up" class="w-6 h-6"/>
   </button>
 </div>

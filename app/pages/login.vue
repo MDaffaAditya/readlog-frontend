@@ -1,15 +1,13 @@
+<!-- pages/login.vue -->
 <script setup lang="ts">
-import { ref } from 'vue'
+// ✅ Tambahkan middleware
+definePageMeta({
+  middleware: 'guest'
+})
 
-const { login, isAuthenticated } = useAuth()
+const { login } = useAuth()
 const router = useRouter()
 
-// Redirect if already logged in
-if (isAuthenticated.value) {
-  router.push('/')
-}
-
-// Form state
 const username = ref('')
 const password = ref('')
 const error = ref('')
@@ -26,17 +24,12 @@ const handleLogin = async () => {
 
   try {
     await login(username.value, password.value)
-    router.push('/') // Redirect to home after successful login
+    router.push('/')
   } catch (err: any) {
-    // ✅ Ambil error message dari response backend
-    if (err?.response?.data?.detail) {
-      error.value = err.response.data.detail
-    } else if (err?.data?.detail) {
-      error.value = err.data.detail
-    } else if (err?.status === 401) {
-      error.value = 'Invalid username or password'
+    if (err?.data?.error) {
+      error.value = err.data.error
     } else {
-      error.value = 'Login failed. Please try again.'
+      error.value = 'Invalid username or password'
     }
   } finally {
     loading.value = false

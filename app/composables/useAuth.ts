@@ -1,6 +1,4 @@
-// composables/useAuth.ts
 import { useRouter } from 'vue-router'
-import type { ReviewResponse } from '~/types/review'
 
 interface User {
   id: number
@@ -23,11 +21,28 @@ export const useAuth = () => {
 
   // REGISTER
   const register = async (username: string, email: string, password: string) => {
-    return await $fetch(`${config.public.apiBase}/register/`, {
-      method: 'POST',
-      body: { username, email, password }
-    })
+    try {
+      return await $fetch(`${config.public.apiBase}/register/`, {
+        method: 'POST',
+        body: { username, email, password },
+
+        onResponseError({ response }) {
+          const data = response._data
+
+          const message =
+            data?.message ||
+            data?.username?.[0] ||
+            data?.email?.[0] ||
+            'Registration failed'
+
+          throw new Error(message)
+        }
+      })
+    } catch (err) {
+      throw err
+    }
   }
+
 
   // LOGIN
   const login = async (username: string, password: string) => {
@@ -55,13 +70,15 @@ export const useAuth = () => {
   const fetchUser = async () => {
     isLoading.value = true
     try {
-      const res = await $fetch<User>(`${config.public.apiBase}/auth/me/`, {
+      const res = await $fetch<User>(`${config.public.apiBase}/me/`, {
         credentials: 'include'
       })
       
       user.value = res
       return res
-    } catch (error) {
+    } catch (error: any) {
+      // Cookie expired atau tidak ada
+      console.log('Failed to fetch user:', error.statusCode)
       user.value = null
       return null
     } finally {

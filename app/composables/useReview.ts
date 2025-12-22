@@ -1,39 +1,35 @@
-import { ref, computed } from 'vue'
+import { ref } from 'vue'
 import { useAuth } from '~/composables/useAuth'
+import { usePopup } from '~/composables/usePopup'
 import type { ReviewResponse } from '~/types/review'
 
 export const useReview = () => {
   const { fetchWithAuth, user } = useAuth()
+  const { open: openPopup } = usePopup()
   const apiBase = useRuntimeConfig().public.apiBase
 
   // STATE
   const reviewsByComic = ref<Record<number, ReviewResponse[]>>({})
   const reviewsByNovel = ref<Record<number, ReviewResponse[]>>({})
 
-  const normalizeReview = (review: ReviewResponse): ReviewResponse => ({
-    ...review,
-    created_at: review.created_at
-  })
-
   // FETCH
   const fetchReviews = async (comicId?: number, novelId?: number) => {
+    if (comicId === undefined && novelId === undefined) return
+
     try {
-      let url = `${apiBase}/reviews`
+      const params = comicId !== undefined 
+        ? `?comic=${comicId}` 
+        : `?novel=${novelId}`
+      
+      const response: any = await fetchWithAuth(`${apiBase}/reviews${params}`)
+      
+      // ✅ Handle pagination response
+      const reviews = response?.results || response || []
 
       if (comicId !== undefined) {
-        url += `?comic=${comicId}`
-        reviewsByComic.value[comicId] = []
-      } else if (novelId !== undefined) {
-        url += `?novel=${novelId}`
-        reviewsByNovel.value[novelId] = []
-      } else return
-
-      const res: ReviewResponse[] = await fetchWithAuth(url)
-
-      if (comicId !== undefined) {
-        reviewsByComic.value[comicId] = res.map(normalizeReview)
+        reviewsByComic.value[comicId] = reviews
       } else {
-        reviewsByNovel.value[novelId!] = res.map(normalizeReview)
+        reviewsByNovel.value[novelId!] = reviews
       }
     } catch (err) {
       console.error('Failed to fetch reviews:', err)
@@ -48,28 +44,20 @@ export const useReview = () => {
     content: string
   }): Promise<ReviewResponse | null> => {
     try {
-      const res: ReviewResponse = await fetchWithAuth(
-        `${apiBase}/reviews/`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(data)
-        }
-      )
+      const review: ReviewResponse = await fetchWithAuth(`${apiBase}/reviews/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      })
 
-      if (data.comic !== undefined) {
-        await fetchReviews(data.comic)
-      } else if (data.novel !== undefined) {
-        await fetchReviews(undefined, data.novel)
-      }
-
-      // Refresh semua data Nuxt untuk update rating di MediaCard
+      await fetchReviews(data.comic, data.novel)
       refreshNuxtData()
 
-      return res
+      openPopup('Review created successfully!', 'success')
+      return review
     } catch (err: any) {
       console.error('Failed to create review:', err)
-      alert(err?.message || 'Failed to create review')
+      openPopup(err?.message || 'Failed to create review', 'error')
       return null
     }
   }
@@ -82,28 +70,20 @@ export const useReview = () => {
     novelId?: number
   ): Promise<ReviewResponse | null> => {
     try {
-      const res: ReviewResponse = await fetchWithAuth(
-        `${apiBase}/reviews/${id}/`,
-        {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(data)
-        }
-      )
+      const review: ReviewResponse = await fetchWithAuth(`${apiBase}/reviews/${id}/`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      })
 
-      if (comicId !== undefined) {
-        await fetchReviews(comicId)
-      } else if (novelId !== undefined) {
-        await fetchReviews(undefined, novelId)
-      }
-
-      // Refresh semua data Nuxt untuk update rating di MediaCard
+      await fetchReviews(comicId, novelId)
       refreshNuxtData()
 
-      return res
+      openPopup('Review updated successfully!', 'success')
+      return review
     } catch (err: any) {
       console.error('Failed to update review:', err)
-      alert(err?.message || 'Failed to update review')
+      openPopup(err?.message || 'Failed to update review', 'error')
       return null
     }
   }
@@ -119,35 +99,25 @@ export const useReview = () => {
         method: 'DELETE'
       })
 
-      if (comicId !== undefined) {
-        await fetchReviews(comicId)
-      } else if (novelId !== undefined) {
-        await fetchReviews(undefined, novelId)
-      }
-
-      // Refresh semua data Nuxt untuk update rating di MediaCard
+      await fetchReviews(comicId, novelId)
       refreshNuxtData()
 
+      openPopup('Review deleted successfully!', 'success')
       return true
     } catch (err: any) {
       console.error('Failed to delete review:', err)
-      alert(err?.message || 'Failed to delete review')
+      openPopup(err?.message || 'Failed to delete review', 'error')
       return false
     }
   }
 
   return {
-    // state
     reviewsByComic,
     reviewsByNovel,
-
-    // actions
     fetchReviews,
     createReview,
     updateReview,
     deleteReview,
-
-    // auth
     user
   }
 }

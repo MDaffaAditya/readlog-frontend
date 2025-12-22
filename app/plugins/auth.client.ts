@@ -1,9 +1,12 @@
 export default defineNuxtPlugin(async () => {
   const { fetchUser } = useAuth()
-  
-  try {
-    await fetchUser()
-  } catch (error) {
-    // Ignore - user belum login
+
+  // Auto fetch user
+  if (process.client) {
+    try {
+      await fetchUser()
+    } catch (error) {
+      console.log('Not authenticated')
+    }
   }
 })
