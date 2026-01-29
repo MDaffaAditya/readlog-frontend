@@ -42,21 +42,21 @@ const currentYear = new Date().getFullYear()
         <!-- Right: Social Links -->
         <div class="flex gap-3">
           <a 
-            href="#" 
+            href="https://x.com/craft_renzo?t=q4vci8RsJ1t2fY0Mdues1A&s=09" 
             aria-label="Twitter"
             class="text-slate-500 hover:text-white transition-colors"
           >
             <Icon name="mdi:twitter" class="w-5 h-5"/>
           </a>
           <a 
-            href="#" 
-            aria-label="Discord"
+            href="https://www.instagram.com/mr_yifeng?igsh=dDNjcHd3a3p1MWpz" 
+            aria-label="Instagram"
             class="text-slate-500 hover:text-white transition-colors"
           >
-            <Icon name="mdi:discord" class="w-5 h-5"/>
+            <Icon name="mdi:instagram" class="w-5 h-5"/>
           </a>
           <a 
-            href="#" 
+            href="https://github.com/MDaffaAditya" 
             aria-label="GitHub"
             class="text-slate-500 hover:text-white transition-colors"
           >
@@ -74,7 +74,6 @@ const currentYear = new Date().getFullYear()
 </template>
 
 <style scoped>
-/* Subtle hover effect */
 footer nav a {
   position: relative;
 }

@@ -1,131 +1,187 @@
-import { ref, computed } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useApi } from '@/composables/useApi'
+import { useRouter, useRoute } from 'vue-router'
 
 export function useComicsFilter() {
-  // API State
-  const { comicsState } = useApi()
-
-  // Filter & Sort State
+  const { comicsState, fetchComics, fetchGenres } = useApi()
+  const router = useRouter()
+  const route = useRoute()
+  
+  // STATE
   const searchQuery = ref('')
-  const sortBy = ref('popular')
+  const sortBy = ref<'popular' | 'rating' | 'title'>('popular')
   const showFilters = ref(false)
+  const selectedType = ref('All Types')
   const selectedGenre = ref('All Genres')
   const selectedStatus = ref('All Status')
   const selectedYear = ref('All Years')
+  const currentPage = ref(1)
 
-  // Options untuk Select
-  const genreOptions = computed(() => {
-    if (!comicsState.data.value) return ['All Genres']
-    const allGenres: string[] = []
-    comicsState.data.value.forEach(comic => {
-      if (comic.genres) {
-        comic.genres.forEach((genre: any) => {
-          const name = typeof genre === 'string' ? genre : genre.name
-          if (name && !allGenres.includes(name)) allGenres.push(name)
-        })
-      }
-    })
-    return ['All Genres', ...allGenres.sort()]
-  })
+  // Debounce state
+  let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
 
-  const statusOptions = ['All Status', 'Ongoing', 'Completed']
+  // OPTIONS
+  const typeOptions = ref<string[]>([
+    'All Types',
+    'Manga',
+    'Manhwa', 
+    'Manhua',
+    'Comic'
+  ])
+  const genreOptions = ref<string[]>(['All Genres'])
+  const statusOptions = ref<string[]>(['All Status', 'Ongoing', 'Completed', 'Hiatus'])
+  const yearOptions = ref<string[]>(['All Years'])
 
-  const yearOptions = computed(() => {
-    if (!comicsState.data.value) return ['All Years']
-    const allYears: number[] = []
-    comicsState.data.value.forEach(comic => {
-      if (comic.release_year && !allYears.includes(comic.release_year)) allYears.push(comic.release_year)
-    })
-    return ['All Years', ...allYears.sort((a, b) => b - a)]
-  })
-
-  // Menghitung jumlah filter aktif
+  // COMPUTED - Backend default page_size = 20
+  const pageSize = 20
+  const totalPages = computed(() => Math.ceil(comicsState.value.count / pageSize))
+  const totalCount = computed(() => comicsState.value.count)
   const activeFiltersCount = computed(() => {
     let count = 0
+    if (searchQuery.value) count++
+    if (selectedType.value !== 'All Types') count++
     if (selectedGenre.value !== 'All Genres') count++
     if (selectedStatus.value !== 'All Status') count++
     if (selectedYear.value !== 'All Years') count++
     return count
   })
 
-  // Reset semua Filter
+  // INITIALIZATION
+  onMounted(async () => {
+    if (route.query.type) selectedType.value = String(route.query.type)
+    if (route.query.genre) selectedGenre.value = String(route.query.genre)
+    if (route.query.status) selectedStatus.value = String(route.query.status)
+    if (route.query.year) selectedYear.value = String(route.query.year)
+    if (route.query.search) searchQuery.value = String(route.query.search)
+    if (route.query.sort) sortBy.value = route.query.sort as 'popular' | 'rating' | 'title'
+    if (route.query.page) currentPage.value = parseInt(String(route.query.page))
+    
+    await initFilterData()
+  })
+
+  const initFilterData = async () => {
+    try {
+      const genres = await fetchGenres()
+      if (genres?.length > 0) {
+        genreOptions.value = ['All Genres', ...genres.map((g: any) => g.name).sort()]
+      }
+      await triggerFetch()
+    } catch (error) {
+      console.error('Error initializing comic filters:', error)
+    }
+  }
+
+  const extractYears = (data: any[]) => {
+    const years = new Set<number>()
+    data.forEach(comic => { if (comic.release_year) years.add(comic.release_year) })
+    
+    if (yearOptions.value.length <= 1 && years.size > 0) {
+      yearOptions.value = ['All Years', ...Array.from(years).sort((a, b) => b - a).map(String)]
+    }
+  }
+
+  const triggerFetch = async () => {
+    const params: Record<string, any> = {}
+
+    // Pagination - hanya kirim jika bukan page 1
+    if (currentPage.value > 1) {
+      params.page = currentPage.value
+    }
+
+    if (searchQuery.value) params.search = searchQuery.value
+    if (selectedType.value !== 'All Types') params.comic_type = selectedType.value.toLowerCase()
+    if (selectedGenre.value !== 'All Genres') params.genre_name = selectedGenre.value
+    if (selectedStatus.value !== 'All Status') params.status = selectedStatus.value.toLowerCase()
+    if (selectedYear.value !== 'All Years') params.release_year = selectedYear.value
+
+    const sortMap = { popular: '-popularity', rating: '-average_rating', title: 'title' }
+    params.ordering = sortMap[sortBy.value]
+
+    await router.push({
+      query: {
+        search: searchQuery.value || undefined,
+        type: selectedType.value !== 'All Types' ? selectedType.value : undefined,
+        genre: selectedGenre.value !== 'All Genres' ? selectedGenre.value : undefined,
+        status: selectedStatus.value !== 'All Status' ? selectedStatus.value : undefined,
+        year: selectedYear.value !== 'All Years' ? selectedYear.value : undefined,
+        sort: sortBy.value !== 'popular' ? sortBy.value : undefined,
+        page: currentPage.value > 1 ? currentPage.value.toString() : undefined,
+      }
+    })
+
+    await fetchComics(params)
+
+    if (comicsState.value.data && yearOptions.value.length <= 1) {
+      extractYears(comicsState.value.data)
+    }
+  }
+
+  // WATCHERS
+  // Search dengan debounce 500ms
+  watch(searchQuery, () => {
+    if (searchDebounceTimer) {
+      clearTimeout(searchDebounceTimer)
+    }
+    
+    currentPage.value = 1
+    
+    searchDebounceTimer = setTimeout(() => {
+      triggerFetch()
+    }, 500)
+  })
+
+  // Filter lainnya langsung trigger (tanpa debounce)
+  watch([selectedType, selectedGenre, selectedStatus, selectedYear, sortBy], () => {
+    currentPage.value = 1
+    triggerFetch()
+  }, { deep: true })
+
+  watch(currentPage, () => {
+    triggerFetch()
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  })
+
+  // ACTIONS
   const resetFilters = () => {
+    // Clear debounce timer jika ada
+    if (searchDebounceTimer) {
+      clearTimeout(searchDebounceTimer)
+      searchDebounceTimer = null
+    }
+    
     searchQuery.value = ''
+    selectedType.value = 'All Types'
     selectedGenre.value = 'All Genres'
     selectedStatus.value = 'All Status'
     selectedYear.value = 'All Years'
     sortBy.value = 'popular'
+    currentPage.value = 1
+    router.push({ query: {} })
   }
 
-  // Computed: Filtered Comics
-  const filteredComics = computed(() => {
-    if (!comicsState.data.value) return []
-
-    let filteredList = [...comicsState.data.value]
-
-    // 1. Filter by search query
-    if (searchQuery.value) {
-      const queryLower = searchQuery.value.toLowerCase()
-      filteredList = filteredList.filter(comic =>
-        comic.title.toLowerCase().includes(queryLower)
-      )
-    }
-
-    // 2. Filter by genre
-    if (selectedGenre.value !== 'All Genres') {
-      const genreFilter = selectedGenre.value.toLowerCase()
-      filteredList = filteredList.filter(comic => {
-        if (!comic.genres) return false
-        const comicGenres = comic.genres.map((g: any) => (typeof g === 'string' ? g : g.name).toLowerCase())
-        return comicGenres.includes(genreFilter)
-      })
-    }
-
-    // 3. Filter by status
-    if (selectedStatus.value !== 'All Status') {
-      const statusFilter = selectedStatus.value.toLowerCase()
-      filteredList = filteredList.filter(comic =>
-        comic.status?.toLowerCase() === statusFilter
-      )
-    }
-
-    // 4. Filter by year
-    if (selectedYear.value !== 'All Years') {
-      const yearFilter = parseInt(selectedYear.value)
-      filteredList = filteredList.filter(comic =>
-        comic.release_year === yearFilter
-      )
-    }
-
-    // 5. Sort
-    if (sortBy.value === 'popular') {
-      filteredList.sort((a, b) => {
-        const scoreA = (a.average_rating || 0) * a.reviews_count
-        const scoreB = (b.average_rating || 0) * b.reviews_count
-        return scoreB - scoreA
-      })
-    } else if (sortBy.value === 'rating') {
-      filteredList.sort((a, b) => (b.average_rating || 0) - (a.average_rating || 0))
-    } else if (sortBy.value === 'title') {
-      filteredList.sort((a, b) => a.title.localeCompare(b.title))
-    }
-
-    return filteredList
-  })
+  const goToPage = (page: number) => {
+    if (page >= 1 && page <= totalPages.value) currentPage.value = page
+  }
 
   return {
     comicsState,
     searchQuery,
     sortBy,
     showFilters,
+    selectedType,
     selectedGenre,
     selectedStatus,
     selectedYear,
+    typeOptions,
     genreOptions,
     statusOptions,
     yearOptions,
     activeFiltersCount,
+    currentPage,
+    totalPages,
+    totalCount,
+    pageSize,
     resetFilters,
-    filteredComics,
+    goToPage
   }
 }

@@ -1,12 +1,13 @@
-export default defineNuxtPlugin(async () => {
-  const { fetchUser } = useAuth()
+// plugins/auth.client.ts
+export default defineNuxtPlugin(async (nuxtApp) => {
+  const { fetchUser, user } = useAuth()
 
-  // Auto fetch user
-  if (process.client) {
+  // Hanya jalankan fetchUser jika kita di browser dan user memang belum ada di state
+  if (import.meta.client && !user.value) {
     try {
       await fetchUser()
-    } catch (error) {
-      console.log('Not authenticated')
+    } catch (e) {
+      console.warn("Auth plugin: User not authenticated")
     }
   }
 })

@@ -1,38 +1,58 @@
 import { ref } from 'vue'
 import { useAuth } from '~/composables/useAuth'
-import { usePopup } from '~/composables/usePopup'
 import type { ReviewResponse } from '~/types/review'
 
 export const useReview = () => {
   const { fetchWithAuth, user } = useAuth()
-  const { open: openPopup } = usePopup()
   const apiBase = useRuntimeConfig().public.apiBase
 
   // STATE
   const reviewsByComic = ref<Record<number, ReviewResponse[]>>({})
   const reviewsByNovel = ref<Record<number, ReviewResponse[]>>({})
 
-  // FETCH
-  const fetchReviews = async (comicId?: number, novelId?: number) => {
-    if (comicId === undefined && novelId === undefined) return
+  /**
+   * FETCH REVIEWS
+   * @param isLoadMore - Jika true, data baru akan ditambahkan ke data lama (append)
+   */
+  const fetchReviews = async (
+    comicId?: number | null, 
+    novelId?: number | null, 
+    page: number = 1, 
+    limit: number = 5,
+    isLoadMore: boolean = false
+  ) => {
+    if (!comicId && !novelId) return
+
+    // Bangun query params untuk pagination
+    const mediaParam = comicId ? `comic=${comicId}` : `novel=${novelId}`
+    const paginationParams = `&page=${page}&limit=${limit}`
+    const url = `${apiBase}/reviews/?${mediaParam}${paginationParams}`
 
     try {
-      const params = comicId !== undefined 
-        ? `?comic=${comicId}` 
-        : `?novel=${novelId}`
-      
-      const response: any = await fetchWithAuth(`${apiBase}/reviews${params}`)
-      
-      // ✅ Handle pagination response
-      const reviews = response?.results || response || []
+      const response: any = await fetchWithAuth(url)
+      const newReviews = response?.results || response || []
 
-      if (comicId !== undefined) {
-        reviewsByComic.value[comicId] = reviews
-      } else {
-        reviewsByNovel.value[novelId!] = reviews
+      if (comicId) {
+        const id = Number(comicId)
+        // Jika isLoadMore true, gabungkan array lama dengan array baru
+        if (isLoadMore && reviewsByComic.value[id]) {
+          reviewsByComic.value[id] = [...reviewsByComic.value[id], ...newReviews]
+        } else {
+          reviewsByComic.value[id] = newReviews
+        }
+      } else if (novelId) {
+        const id = Number(novelId)
+        if (isLoadMore && reviewsByNovel.value[id]) {
+          reviewsByNovel.value[id] = [...reviewsByNovel.value[id], ...newReviews]
+        } else {
+          reviewsByNovel.value[id] = newReviews
+        }
       }
+      
+      return newReviews // Mengembalikan hasil untuk pengecekan hasMore di UI
     } catch (err) {
-      console.error('Failed to fetch reviews:', err)
+      console.error('Fetch Reviews Error:', err)
+      return []
     }
   }
 
@@ -42,73 +62,36 @@ export const useReview = () => {
     novel?: number
     rating: number
     content: string
-  }): Promise<ReviewResponse | null> => {
-    try {
-      const review: ReviewResponse = await fetchWithAuth(`${apiBase}/reviews/`, {
+  }): Promise<ReviewResponse> => {
+    const review: ReviewResponse = await fetchWithAuth(
+      `${apiBase}/reviews/`,
+      {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data)
-      })
+      }
+    )
 
-      await fetchReviews(data.comic, data.novel)
-      refreshNuxtData()
-
-      openPopup('Review created successfully!', 'success')
-      return review
-    } catch (err: any) {
-      console.error('Failed to create review:', err)
-      openPopup(err?.message || 'Failed to create review', 'error')
-      return null
-    }
+    // Reset ke page 1 saat posting review baru agar review terbaru muncul di atas
+    await fetchReviews(data.comic, data.novel, 1, 5, false)
+    return review
   }
 
-  // UPDATE
-  const updateReview = async (
-    id: number,
-    data: { rating: number; content: string },
-    comicId?: number,
-    novelId?: number
-  ): Promise<ReviewResponse | null> => {
-    try {
-      const review: ReviewResponse = await fetchWithAuth(`${apiBase}/reviews/${id}/`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
-      })
-
-      await fetchReviews(comicId, novelId)
-      refreshNuxtData()
-
-      openPopup('Review updated successfully!', 'success')
-      return review
-    } catch (err: any) {
-      console.error('Failed to update review:', err)
-      openPopup(err?.message || 'Failed to update review', 'error')
-      return null
-    }
+  // UPDATE & DELETE tetap sama, namun memanggil fetchReviews dengan parameter default (reset)
+  const updateReview = async (id: number, data: { rating: number; content: string }, comicId?: number | null, novelId?: number | null) => {
+    const review = await fetchWithAuth(`${apiBase}/reviews/${id}/`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    })
+    if (comicId || novelId) await fetchReviews(comicId, novelId, 1, 5, false)
+    return review
   }
 
-  // DELETE
-  const deleteReview = async (
-    id: number,
-    comicId?: number,
-    novelId?: number
-  ): Promise<boolean> => {
-    try {
-      await fetchWithAuth(`${apiBase}/reviews/${id}/`, {
-        method: 'DELETE'
-      })
-
-      await fetchReviews(comicId, novelId)
-      refreshNuxtData()
-
-      openPopup('Review deleted successfully!', 'success')
-      return true
-    } catch (err: any) {
-      console.error('Failed to delete review:', err)
-      openPopup(err?.message || 'Failed to delete review', 'error')
-      return false
-    }
+  const deleteReview = async (id: number, comicId?: number | null, novelId?: number | null) => {
+    await fetchWithAuth(`${apiBase}/reviews/${id}/`, { method: 'DELETE' })
+    if (comicId || novelId) await fetchReviews(comicId, novelId, 1, 5, false)
+    return true
   }
 
   return {

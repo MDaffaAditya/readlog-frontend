@@ -1,85 +1,74 @@
-import { ref, computed } from 'vue'
-import type { ProfileResponse, ProfileUser, ProfileStats, ProfileReview } from '~/types/profile'
-
 export const useProfile = () => {
+  const { fetchWithAuth, user: currentUser } = useAuth()
   const config = useRuntimeConfig()
   const apiBase = config.public.apiBase
 
-  // STATE
-  const profile = ref<ProfileResponse | null>(null)
-  const isLoading = ref(false)
-  const error = ref<string | null>(null)
-
-  // HELPERS
-  const normalizeCover = (cover: string | null): string | null => {
-    if (!cover) return null
-    return cover.startsWith('http') ? cover : `${apiBase}${cover}`
+  // Helper untuk cek kepemilikan profil (Tetap Ada)
+  const isOwner = (profileUsername: string) => {
+    return currentUser.value?.username === profileUsername
   }
 
-  // COMPUTED
-  const user = computed(() => profile.value?.user || null)
-  const stats = computed(() => profile.value?.stats || null)
-  
-  // Normalize cover images
-  const reviews = computed(() => {
-    if (!profile.value?.reviews) return []
-    
-    return profile.value.reviews.map((review) => {
-      if (!review.media) {
-        return review
-      }
-      
-      // Normalize cover_image KALAU ADA
-      return {
-        ...review,
-        media: {
-          ...review.media,
-          cover_image: normalizeCover(review.media.cover_image)
-        }
-      }
+  // FETCH PROFILE HEADER
+  const getProfile = async (username: string) => {
+    return await fetchWithAuth(`${apiBase}/profiles/${username}/`)
+  }
+
+  // FETCH STATS 
+  const getProfileStats = async (username: string) => {
+    return await fetchWithAuth(`${apiBase}/profiles/${username}/stats/`)
+  }
+
+  // FETCH OVERVIEW DATA (Limit 5 & ditambahkan ordering agar akurat)
+  const getProfileOverview = async (username: string) => {
+    const [favComics, favNovels, reviews, library] = await Promise.all([
+      fetchWithAuth(`${apiBase}/profiles/${username}/favorites/?type=comic&limit=5`),
+      fetchWithAuth(`${apiBase}/profiles/${username}/favorites/?type=novel&limit=5`),
+      fetchWithAuth(`${apiBase}/profiles/${username}/reviews/?limit=5`),
+      fetchWithAuth(`${apiBase}/profiles/${username}/library/?limit=5&ordering=-updated_at`)
+    ])
+
+    return {
+      favoriteComics: favComics,
+      favoriteNovels: favNovels,
+      recentReviews: reviews,
+      recentLibrary: library
+    }
+  }
+
+  // 5. UPDATE PROFILE (Bio, Social Links)
+  const updateProfile = async (username: string, data: any) => {
+    return await fetchWithAuth(`${apiBase}/profiles/${username}/`, {
+      method: 'PATCH',
+      body: data
     })
-  })
-
-  // ACTION
-  const fetchProfile = async (username: string): Promise<ProfileResponse | null> => {
-    if (!username) {
-      error.value = 'Username is required'
-      return null
-    }
-
-    isLoading.value = true
-    error.value = null
-
-    try {
-      const res = await $fetch<ProfileResponse>(`${apiBase}/profile/${username}/`, {
-        credentials: 'include'
-      })
-
-      profile.value = res
-      return res
-    } catch (err: any) {
-      console.error('Failed to fetch profile:', err)
-      error.value = err.data?.message || err.message || 'Failed to load profile'
-      profile.value = null
-      return null
-    } finally {
-      isLoading.value = false
-    }
   }
 
-  const clearProfile = () => {
-    profile.value = null
-    error.value = null
+  // UPLOAD AVATAR
+  const uploadAvatar = async (username: string, file: File) => {
+    const formData = new FormData()
+    formData.append('avatar', file)
+
+    return await fetchWithAuth(`${apiBase}/profiles/${username}/upload_avatar/`, {
+      method: 'POST',
+      body: formData
+    })
+  }
+
+  // DELETE/RESET AVATAR 
+  const deleteAvatar = async (username: string) => {
+    return await fetchWithAuth(`${apiBase}/profiles/${username}/`, {
+      method: 'PATCH',
+      body: { avatar: null }
+    })
   }
 
   return {
-    profile,
-    isLoading,
-    error,
-    user,
-    stats,
-    reviews,
-    fetchProfile,
-    clearProfile
+    isOwner,
+    getProfile,
+    getProfileStats,
+    getProfileOverview,
+    updateProfile,
+    uploadAvatar,
+    deleteAvatar
   }
 }

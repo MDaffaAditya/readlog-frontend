@@ -1,9 +1,11 @@
 import { useRouter } from 'vue-router'
 
+// 1. Tambahkan avatar di interface User agar TS tidak protes
 interface User {
   id: number
   username: string
   email: string
+  avatar?: string | null 
 }
 
 interface LoginResponse {
@@ -14,51 +16,56 @@ interface LoginResponse {
 export const useAuth = () => {
   const config = useRuntimeConfig()
   const router = useRouter()
+  const apiBase = config.public.apiBase // Helper
 
   const user = useState<User | null>('user', () => null)
   const isAuthenticated = computed(() => !!user.value)
   const isLoading = ref(false)
 
-  // REGISTER
-  const register = async (username: string, email: string, password: string) => {
+  // HELPER: Fungsi internal untuk mengambil avatar dari endpoint profile
+  const getAvatarOnly = async (username: string) => {
     try {
-      return await $fetch(`${config.public.apiBase}/register/`, {
-        method: 'POST',
-        body: { username, email, password },
-
-        onResponseError({ response }) {
-          const data = response._data
-
-          const message =
-            data?.message ||
-            data?.username?.[0] ||
-            data?.email?.[0] ||
-            'Registration failed'
-
-          throw new Error(message)
-        }
+      const profile = await $fetch<any>(`${apiBase}/profiles/${username}/`, {
+        credentials: 'include'
       })
-    } catch (err) {
-      throw err
+      return profile.avatar
+    } catch {
+      return null
     }
   }
 
+  // REGISTER (Tetap sama)
+  const register = async (username: string, email: string, password: string) => {
+    return await $fetch(`${apiBase}/api/auth/registration/`, {
+      method: 'POST',
+      credentials: 'include',
+      body: { username, email, password1: password, password2: password },
+      onResponseError({ response }) {
+        const data = response._data
+        const message = data?.non_field_errors?.[0] || data?.username?.[0] || 'Registration failed'
+        throw new Error(message)
+      }
+    })
+  }
 
-  // LOGIN
+  // LOGIN (Ditambah fetch avatar setelah sukses)
   const login = async (username: string, password: string) => {
-    const res: LoginResponse = await $fetch(`${config.public.apiBase}/auth/login/`, {
+    const res: LoginResponse = await $fetch(`${apiBase}/auth/login/`, {
       method: 'POST',
       body: { username, password },
       credentials: 'include'
     })
-
-    user.value = res.user
+    
+    // Ambil avatar secara paralel agar user.value lengkap
+    const avatar = await getAvatarOnly(res.user.username)
+    user.value = { ...res.user, avatar }
+    
     return res
   }
 
-  // LOGOUT
+  // LOGOUT (Tetap sama)
   const logout = async () => {
-    await $fetch(`${config.public.apiBase}/auth/logout/`, {
+    await $fetch(`${apiBase}/auth/logout/`, {
       method: 'POST',
       credentials: 'include'
     })
@@ -66,19 +73,27 @@ export const useAuth = () => {
     router.push('/')
   }
 
-  // FETCH CURRENT USER
+  // FETCH CURRENT USER (Ditambah fetch avatar)
   const fetchUser = async () => {
+    if (process.server) {
+      const headers = useRequestHeaders(['cookie'])
+      if (!headers.cookie) return null 
+    }
+
     isLoading.value = true
     try {
-      const res = await $fetch<User>(`${config.public.apiBase}/me/`, {
-        credentials: 'include'
+      const res = await $fetch<User>(`${apiBase}/auth/user/`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: useRequestHeaders(['cookie']) as any
       })
       
-      user.value = res
-      return res
-    } catch (error: any) {
-      // Cookie expired atau tidak ada
-      console.log('Failed to fetch user:', error.statusCode)
+      // Ambil avatar agar Navbar punya gambar saat refresh halaman
+      const avatar = await getAvatarOnly(res.username)
+      user.value = { ...res, avatar }
+      
+      return user.value
+    } catch (error) {
       user.value = null
       return null
     } finally {
@@ -86,18 +101,14 @@ export const useAuth = () => {
     }
   }
 
-  // FETCH WITH AUTH (untuk API calls yang butuh authentication)
+  // FETCH WITH AUTH (Tetap sama)
   const fetchWithAuth = async <T = any>(url: string, options: any = {}): Promise<T> => {
     try {
       return await $fetch<T>(url, {
         ...options,
-        credentials: 'include', // Auto kirim cookies
-        onResponseError: ({ response }: { response: any }) => {
-          if (response.status === 401) {
-            // Token expired atau invalid
-            user.value = null
-            router.push('/login')
-          }
+        credentials: 'include',
+        onResponseError: ({ response }) => {
+          if (response.status === 401) user.value = null
         }
       })
     } catch (error) {
